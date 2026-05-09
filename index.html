@@ -3,59 +3,71 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>ESP32-C3 ソレノイド制御</title>
+    <title>ESP32 高速操作</title>
     <style>
-        body { font-family: sans-serif; text-align: center; padding-top: 50px; background-color: #f0f4f8; }
-        button { 
-            padding: 20px 40px; font-size: 1.2rem; cursor: pointer;
-            border: none; border-radius: 10px; background-color: #007bff; color: white;
-            box-shadow: 0 4px 6px rgba(0,0,0,0.1); transition: 0.3s;
-        }
-        button:active { transform: translateY(2px); }
-        #status { margin-top: 20px; color: #666; }
+        body { font-family: sans-serif; text-align: center; background: #eef2f3; padding: 20px; }
+        .card { background: white; border-radius: 15px; padding: 20px; box-shadow: 0 10px 20px rgba(0,0,0,0.1); }
+        button { width: 80%; padding: 15px; margin: 10px; font-size: 1.1rem; border: none; border-radius: 8px; cursor: pointer; transition: 0.2s; }
+        #connectBtn { background: #6c757d; color: white; }
+        #actionBtn { background: #28a745; color: white; height: 150px; font-size: 1.5rem; display: none; }
+        #status { font-size: 0.9rem; color: #888; }
     </style>
 </head>
 <body>
 
-    <h1>ソレノイド操作</h1>
-    <button id="connectBtn">デバイスに接続して動かす</button>
-    <p id="status">Bluefyでアクセスしてください</p>
+<div class="card">
+    <h2>ソレノイド制御</h2>
+    <p id="status">未接続</p>
+    <button id="connectBtn">1. ESP32に接続する</button>
+    <button id="actionBtn">2. 実行（ソレノイド）</button>
+</div>
 
-    <script>
-        // ESP32側で設定したUUIDに合わせてください（これは一般的な例です）
-        const SERVICE_UUID = "4fafc201-1fb5-459e-8fcc-c5c9c331914b";
-        const CHARACTERISTIC_UUID = "beb5483e-36e1-4688-b7f5-ea07361b26a8";
+<script>
+const SERVICE_UUID = "4fafc201-1fb5-459e-8fcc-c5c9c331914b";
+const CHARACTERISTIC_UUID = "beb5483e-36e1-4688-b7f5-ea07361b26a8";
 
-        document.getElementById('connectBtn').addEventListener('click', async () => {
-            const statusText = document.getElementById('status');
-            
-            try {
-                statusText.innerText = "デバイスを探しています...";
-                
-                // 1. デバイスのスキャン
-                const device = await navigator.bluetooth.requestDevice({
-                    filters: [{ services: [SERVICE_UUID] }]
-                });
+let solenoidCharacteristic = null;
 
-                statusText.innerText = "接続中...";
-                const server = await device.gatt.connect();
-                const service = await server.getPrimaryService(SERVICE_UUID);
-                const characteristic = await service.getCharacteristic(CHARACTERISTIC_UUID);
-
-                statusText.innerText = "送信中...";
-                // "1" という文字を送信（ESP32側のSerial.read()などで受ける想定）
-                await characteristic.writeValue(new TextEncoder().encode("1"));
-
-                statusText.innerText = "動作完了！";
-                
-                // 完了後、少し待って切断
-                setTimeout(() => server.disconnect(), 1000);
-
-            } catch (error) {
-                console.error(error);
-                statusText.innerText = "エラー: " + error;
-            }
+// 1. 接続処理（一度だけ行う）
+document.getElementById('connectBtn').addEventListener('click', async () => {
+    const status = document.getElementById('status');
+    try {
+        const device = await navigator.bluetooth.requestDevice({
+            filters: [{ services: [SERVICE_UUID] }]
         });
-    </script>
+        
+        status.innerText = "接続中...";
+        const server = await device.gatt.connect();
+        const service = await server.getPrimaryService(SERVICE_UUID);
+        solenoidCharacteristic = await service.getCharacteristic(CHARACTERISTIC_UUID);
+
+        status.innerText = "接続済み：操作可能です";
+        document.getElementById('connectBtn').style.display = 'none';
+        document.getElementById('actionBtn').style.display = 'block';
+
+        // 切断を検知した場合
+        device.addEventListener('gattserverdisconnected', () => {
+            status.innerText = "切断されました。再接続してください。";
+            document.getElementById('connectBtn').style.display = 'block';
+            document.getElementById('actionBtn').style.display = 'none';
+        });
+
+    } catch (error) {
+        status.innerText = "エラー: " + error;
+    }
+});
+
+// 2. 実行処理（ボタンを押すたびに即座に送信）
+document.getElementById('actionBtn').addEventListener('click', async () => {
+    if (!solenoidCharacteristic) return;
+    try {
+        // "1"を送信
+        await solenoidCharacteristic.writeValue(new Uint8Array([49])); // '1'のASCIIコード
+        console.log("Sent: 1");
+    } catch (error) {
+        console.error("送信失敗:", error);
+    }
+});
+</script>
 </body>
 </html>
