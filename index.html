@@ -33,8 +33,9 @@ document.getElementById('connectBtn').addEventListener('click', async () => {
     const status = document.getElementById('status');
     try {
         const device = await navigator.bluetooth.requestDevice({
-            filters: [{ services: [SERVICE_UUID] }]
-        });
+    acceptAllDevices: true, // 全てのデバイスを一旦表示させる
+    optionalServices: [SERVICE_UUID] 
+});
         
         status.innerText = "接続中...";
         const server = await device.gatt.connect();
